@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>“光学魔镜” 梯度折射率(GRIN)交互仿真实验室</title>
+    <style>
+        :root {
+            --bg-dark: #0d1117;
+            --panel-bg: #161b22;
+            --accent-cyan: #00d1ff;
+            --laser-red: #ff3e3e;
+            --text-main: #c9d1d9;
+            --border-color: #30363d;
+        }
+        body {
+            font-family: 'Inter', -apple-system, system-ui, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+        .header {
+            width: 100%;
+            padding: 15px 0;
+            text-align: center;
+            border-bottom: 1px solid var(--border-color);
+            background: rgba(22, 27, 34, 0.8);
+            backdrop-filter: blur(10px);
+        }
+        .main-layout {
+            display: flex;
+            width: 100%;
+            height: calc(100% - 70px);
+        }
+        /* 左侧仿真区 */
+        .simulation-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        #mainCanvas {
+            background: #000;
+            border-radius: 8px;
+            box-shadow: 0 0 40px rgba(0,0,0,0.6);
+            cursor: crosshair;
+        }
+        /* 右侧控制面板 */
+        .sidebar {
+            width: 340px;
+            background: var(--panel-bg);
+            border-left: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            gap: 15px;
+            overflow-y: auto;
+        }
+        .section-title {
+            font-size: 0.9em;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #8b949e;
+            margin-bottom: 5px;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 5px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .label-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.85em;
+        }
+        .value-tag { color: var(--accent-cyan); font-family: monospace; }
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: #30363d;
+            height: 4px;
+            border-radius: 2px;
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: var(--accent-cyan);
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        /* 剖面图 */
+        #profileCanvas {
+            background: #000;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+        }
+        /* 数据面板 */
+        .data-card {
+            background: rgba(0,0,0,0.3);
+            border-radius: 6px;
+            padding: 12px;
+            font-size: 0.8em;
+            line-height: 1.6;
+            border-left: 3px solid var(--accent-cyan);
+        }
+        .formula-box {
+            font-family: "Times New Roman", serif;
+            font-style: italic;
+            color: #d2a8ff;
+            text-align: center;
+            font-size: 1.1em;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h2 style="margin:0; font-size:1.4em; color:var(--accent-cyan);">“光学魔镜” 梯度折射率实验室</h2>
+</div>
+
+<div class="main-layout">
+    <div class="simulation-container">
+        <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <div class="sidebar">
+        <div class="section-title">介质参数 (Medium)</div>
+        <div class="control-group">
+            <div class="label-row">
+                <span>梯度系数 k (浓度)</span>
+                <span class="value-tag" id="kVal">0.045</span>
+            </div>
+            <input type="range" id="kSlider" min="0" max="0.12" step="0.001" value="0.045">
+        </div>
+        <div class="control-group">
+            <div class="label-row">
+                <span>基准折射率 n₀ (液面)</span>
+                <span class="value-tag" id="nVal">1.33</span>
+            </div>
+            <input type="range" id="nSlider" min="1.0" max="1.5" step="0.01" value="1.33">
+        </div>
+
+        <div class="section-title">入射控制 (Source)</div>
+        <div class="control-group">
+            <div class="label-row">
+                <span>入射高度 z₀ (cm)</span>
+                <span class="value-tag" id="zVal">2.95</span>
+            </div>
+            <input type="range" id="zSlider" min="50" max="350" step="1" value="295">
+        </div>
+        <div class="control-group">
+            <div class="label-row">
+                <span>光束散射度 (Scattering)</span>
+                <span class="value-tag" id="sVal">0.8</span>
+            </div>
+            <input type="range" id="sSlider" min="0.1" max="2.0" step="0.1" value="0.8">
+        </div>
+
+        <div class="section-title">实时折射率剖面 n(z)</div>
+        <canvas id="profileCanvas" width="300" height="120"></canvas>
+
+        <div class="section-title">物理分析 (Analysis)</div>
+        <div class="formula-box">z(x) = ax² + bx + c</div>
+        <div class="data-card" id="analysisCard">
+            轨迹描述：二次抛物线<br>
+            拟合优度：R² ≈ 1.000<br>
+            出射状态：检测中...
+        </div>
+        <div style="font-size: 0.75em; color: #8b949e; text-align: center;">
+            白色虚线代表观察者感知的虚像路径 (Mirage)
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('mainCanvas');
+    const ctx = canvas.getContext('2d');
+    const pCanvas = document.getElementById('profileCanvas');
+    const pCtx = pCanvas.getContext('2d');
+
+    // 物理环境定义
+    const WIDTH = 800;
+    const HEIGHT = 500;
+    const TANK = { x: 150, y: 80, w: 500, h: 340 };
+    const SCALE = 100; // 1cm = 100px
+
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+
+    const controls = {
+        k: document.getElementById('kSlider'),
+        n: document.getElementById('nSlider'),
+        z: document.getElementById('zSlider'),
+        s: document.getElementById('sSlider')
+    };
+
+    const displays = {
+        k: document.getElementById('kVal'),
+        n: document.getElementById('nVal'),
+        z: document.getElementById('zVal'),
+        s: document.getElementById('sVal'),
+        card: document.getElementById('analysisCard')
+    };
+
+    function update() {
+        const k = parseFloat(controls.k.value);
+        const n0 = parseFloat(controls.n.value);
+        const z0 = parseFloat(controls.z.value);
+        const scattering = parseFloat(controls.s.value);
+
+        displays.k.innerText = k.toFixed(3);
+        displays.n.innerText = n0.toFixed(2);
+        displays.z.innerText = (z0/100).toFixed(2);
+        displays.s.innerText = scattering.toFixed(1);
+
+        render(k, n0, z0, scattering);
+        drawProfile(k, n0);
+    }
+
+    function render(k, n0, z0, scatter) {
+        ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+        // 1. 绘制水槽与浓度梯度 (物理直觉：底部浓度高，颜色深)
+        let grad = ctx.createLinearGradient(0, TANK.y, 0, TANK.y + TANK.h);
+        grad.addColorStop(0, '#102a43'); // 顶部低折射率
+        grad.addColorStop(1, '#000814'); // 底部高折射率
+        ctx.fillStyle = grad;
+        ctx.fillRect(TANK.x, TANK.y, TANK.w, TANK.h);
+        
+        ctx.strokeStyle = '#30363d';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(TANK.x, TANK.y, TANK.w, TANK.h);
+
+        // 2. 初始激光束 (直线)
+        const laserY = TANK.y + (TANK.h - z0);
+        ctx.beginPath();
+        ctx.strokeStyle = `rgba(255, 62, 62, 0.9)`;
+        ctx.lineWidth = scatter * 3;
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = 'red';
+        ctx.moveTo(20, laserY);
+        ctx.lineTo(TANK.x, laserY);
+        ctx.stroke();
+
+        // 3. 水槽内光路计算 (抛物线模型)
+        ctx.beginPath();
+        ctx.moveTo(TANK.x, laserY);
+        
+        let lastX = TANK.x;
+        let lastY = laserY;
+        let exitSlope = 0;
+        let hitsBottom = false;
+
+        // 根据解析公式 z(x) = (k/2n0)x^2 绘制。注意Canvas Y轴向下，光线下沉即Y增加
+        for (let relX = 0; relX <= TANK.w; relX += 2) {
+            // 系数调整以匹配视觉比例
+            let relY = (k / (2 * n0 * 0.01)) * Math.pow(relX, 2) * 0.01;
+            let currentX = TANK.x + relX;
+            let currentY = laserY + relY;
+
+            if (currentY > TANK.y + TANK.h) {
+                ctx.lineTo(currentX, TANK.y + TANK.h);
+                lastX = currentX; lastY = TANK.y + TANK.h;
+                hitsBottom = true;
+                break;
+            }
+            ctx.lineTo(currentX, currentY);
+            lastX = currentX; lastY = currentY;
+            exitSlope = (k / (n0 * 0.01)) * relX * 0.01; // 切线斜率 dy/dx
+        }
+        ctx.stroke();
+
+        // 4. 出射光与海市蜃楼投影
+        if (!hitsBottom && lastX >= TANK.x + TANK.w - 5) {
+            // 实光出射
+            ctx.beginPath();
+            ctx.moveTo(lastX, lastY);
+            let outX = WIDTH;
+            let outY = lastY + exitSlope * (outX - lastX);
+            ctx.lineTo(outX, outY);
+            ctx.stroke();
+
+            // 虚像感知的直线路径 (白色虚线)
+            ctx.shadowBlur = 0;
+            ctx.setLineDash([5, 10]);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+            ctx.beginPath();
+            ctx.moveTo(outX, outY);
+            ctx.lineTo(TANK.x - 50, outY - exitSlope * (outX - (TANK.x - 50)));
+            ctx.stroke();
+            ctx.setLineDash([]);
+            
+            displays.card.innerHTML = `轨迹描述：二次抛物线 [cite: 196]<br>拟合优度：R² ≈ 1.000 [cite: 242]<br>出射角：${(Math.atan(exitSlope)*180/Math.PI).toFixed(1)}° (向下)`;
+        } else if(hitsBottom) {
+            displays.card.innerHTML = `轨迹描述：二次抛物线 [cite: 355]<br>状态：光束触碰槽底边界<br>注意：此处将发生非连续反射 [cite: 221]`;
+        }
+
+        // 绘制激光器
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#21262d';
+        ctx.fillRect(10, laserY - 12, 40, 24);
+        ctx.fillStyle = 'red';
+        ctx.beginPath(); ctx.arc(50, laserY, 3, 0, Math.PI*2); ctx.fill();
+    }
+
+    function drawProfile(k, n0) {
+        pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+        pCtx.strokeStyle = '#58a6ff';
+        pCtx.lineWidth = 2;
+        pCtx.beginPath();
+        
+        const margin = 15;
+        const h = pCanvas.height - 2 * margin;
+        const w = pCanvas.width - 2 * margin;
+
+        for (let i = 0; i <= h; i++) {
+            // z 是高度，底部为0，顶部为h
+            let z_norm = (h - i) / h; 
+            // n(z) = n0 + k * z_dist (底部z_dist最大)
+            let n_curr = n0 + k * (1 - z_norm) * 5; 
+            let x = margin + (n_curr - 1.0) * (w / 0.5);
+            if (i === 0) pCtx.moveTo(x, margin + i);
+            else pCtx.lineTo(x, margin + i);
+        }
+        pCtx.stroke();
+        
+        // 轴线
+        pCtx.strokeStyle = '#30363d';
+        pCtx.beginPath();
+        pCtx.moveTo(margin, margin); pCtx.lineTo(margin, pCanvas.height - margin);
+        pCtx.lineTo(pCanvas.width - margin, pCanvas.height - margin);
+        pCtx.stroke();
+    }
+
+    Object.values(controls).forEach(c => c.addEventListener('input', update));
+    update();
+</script>
+
+</body>
+</html>
